@@ -124,8 +124,10 @@ so the engine's `cwd` should be one the server may write to.
 | option | environment | default | |
 |---|---|---|---|
 | `--config` | `STRATA_HTTP_CONFIG` | | the run configuration |
-| `--bind` | `STRATA_HTTP_BIND` | `127.0.0.1:8090` | any address but loopback needs a key |
-| | `STRATA_HTTP_API_KEY` | none | asked for as `Authorization: Bearer …` |
+| `--bind` | `STRATA_HTTP_BIND` | `127.0.0.1:8090` | any address but loopback needs a key or `--access` |
+| | `STRATA_HTTP_API_KEY` | none | asked for as `Authorization: Bearer …`; an admin |
+| `--access` | `STRATA_HTTP_ACCESS` | none | who may use it: see [In a company network](#in-a-company-network) |
+| `--allow` | `STRATA_HTTP_ALLOW` | all | the only addresses requests are taken from, comma-separated; loopback always |
 | `--queue` | `STRATA_HTTP_QUEUE` | 16 | requests that may wait |
 | `--queue-wait` | `STRATA_HTTP_QUEUE_WAIT` | 120 | seconds one may wait |
 | `--unloaded` | `STRATA_HTTP_UNLOADED` | off | start without the model |
@@ -135,6 +137,50 @@ Measured on that machine, with the drafter (`--mtp`) and a context of 16384
 (2026-12-20, one run): load 64 to 71 s, 15.1 GB of the card in use; 2.5 or 3.5
 GB lent in 0.01 s, all of it back in 0.2 s; unload 3.6 s; 256 tokens in 1.3 to
 1.7 s.
+
+## In a company network
+
+One machine with the card, for the people on a list. None of it is on unless
+asked for.
+
+```sh
+sudo -u strata strata-http access add anna --file /etc/mnemovi/access.json
+sudo -u strata strata-http access add boris --admin --file /etc/mnemovi/access.json
+sudo -u strata strata-http access remove anna --file /etc/mnemovi/access.json
+sudo -u strata strata-http access list --file /etc/mnemovi/access.json
+```
+
+`access add` prints the token once, with the line to paste into MnemoVi
+(`--address host:port` where the host name is not how people reach it). The
+file keeps only the tokens' SHA-256, for its owner's eyes; the server reads it
+again when it changes, so `remove` needs no restart. A client sends
+`Authorization: Bearer <token>`, or Basic with the name and the token.
+
+A `user` asks (`/v1/chat/completions`, `/v1/models`, `/v1/status`); only an
+`admin`, and the key, load, unload and lend the card, so that no one person
+unloads the model for everyone (403 for the others). `--allow
+192.168.1.0/24,fd00::/8` takes requests from those addresses only; loopback
+always. The log names who asked, never the token.
+
+```ini
+# /etc/systemd/system/strata-http.service
+[Unit]
+Description=strata-http
+After=network-online.target
+
+[Service]
+User=strata
+# STRATA_HTTP_API_KEY=…, an administrator's own key; mode 0600
+EnvironmentFile=/etc/mnemovi/strata-http.env
+ExecStart=/opt/strata-http/strata-http --config /opt/strata-http/strata.run.json --bind 0.0.0.0:8090 --access /etc/mnemovi/access.json --allow 192.168.1.0/24
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Without HTTPS a token crosses the network in plain text: for HTTPS put Caddy in
+front (`reverse_proxy 127.0.0.1:8090`, with `--bind 127.0.0.1:8090`).
 
 ## How it is made
 

@@ -128,7 +128,7 @@ dependencies = [
 [[package]]
 name = "basalt-http"
 version = "0.1.1"
-source = "git+https://github.com/GigLaboCom/mnemovi-basalt-http?rev=5526912b13792296e393126fc5f5d17bae1193a2#5526912b13792296e393126fc5f5d17bae1193a2"
+source = "git+https://github.com/GigLaboCom/mnemovi-basalt-http?rev=a805f588781e5b87e4c5db6fc3c4cbca9ca437ce#a805f588781e5b87e4c5db6fc3c4cbca9ca437ce"
 dependencies = [
  "anyhow",
  "axum",
@@ -136,6 +136,7 @@ dependencies = [
  "clap",
  "futures-util",
  "gethostname",
+ "getrandom",
  "if-addrs",
  "regex",
  "serde",

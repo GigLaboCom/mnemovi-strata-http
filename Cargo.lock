@@ -128,7 +128,7 @@ dependencies = [
 [[package]]
 name = "basalt-http"
 version = "0.1.1"
-source = "git+https://github.com/GigLaboCom/mnemovi-basalt-http?rev=a805f588781e5b87e4c5db6fc3c4cbca9ca437ce#a805f588781e5b87e4c5db6fc3c4cbca9ca437ce"
+source = "git+https://github.com/GigLaboCom/mnemovi-basalt-http?rev=602e32bf6d7e27c53e0539289fe4dc22b07284dc#602e32bf6d7e27c53e0539289fe4dc22b07284dc"
 dependencies = [
  "anyhow",
  "axum",

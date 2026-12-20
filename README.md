@@ -15,17 +15,17 @@ used here as a library: the two engines speak the same protocol. Its README says
 what is answered, what is refused and how the card is shared with other
 programs; here is what differs.
 
-* **Strata takes every prompt as token ids**, so the model's `tokenizer/` folder
+- **Strata takes every prompt as token ids**, so the model's `tokenizer/` folder
   is named in the configuration.
-* **Pictures are read beside the engine**, by Strata's `strata-vision` with the
+- **Pictures are read beside the engine**, by Strata's `strata-vision` with the
   model's vision encoder (an `mmproj` GGUF), when the configuration names it as
   `reader` and the engine is started with `--vision`. The reader starts before
   the engine, reads a request's pictures between two answers, never while the
   card is busy with one, and ends with the engine. Without a reader a request
   with a picture is refused.
-* **No JSON schema.** The engine has no grammar, so `response_format` other than
+- **No JSON schema.** The engine has no grammar, so `response_format` other than
   `text` is refused.
-* **What a request leaves out** (`top_p`, `top_k`, `min_p`) is the engine's own
+- **What a request leaves out** (`top_p`, `top_k`, `min_p`) is the engine's own
   default; `temperature` is 1.
 
 `/v1/status` names the computer too (`machine`: a salted hash of its id, its
@@ -46,10 +46,10 @@ first. **They do not work yet.**
 
 ## Get it
 
-| | |
-|---|---|
-| Linux, x86-64 | [strata-http-linux-x64.tar.gz](https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-linux-x64.tar.gz) |
-| Windows, x86-64 | [strata-http-windows-x64.zip](https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-windows-x64.zip) |
+|                 |                                                                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux, x86-64   | [strata-http-linux-x64.tar.gz](https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-linux-x64.tar.gz) |
+| Windows, x86-64 | [strata-http-windows-x64.zip](https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-windows-x64.zip)   |
 
 One program, nothing to install beside it. The engine is built from
 [its source](https://github.com/alesha-pro/Strata), and the model comes apart
@@ -80,10 +80,19 @@ strata-http --config strata.run.json     # http://127.0.0.1:8090/v1
 ```json
 {
   "exe": "/opt/strata/bin/strata",
-  "args": ["--pack", "/models/qwen4/pack-trunk40",
-           "--native", "/models/qwen4/Qwen4-35B-A3B-UD-IQ4_XS-trunk40.gguf",
-           "--ple-gguf", "/models/qwen4/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
-           "--kv", "int8", "--max-context", "16384", "--vram-elastic"],
+  "args": [
+    "--pack",
+    "/models/qwen4/pack-trunk40",
+    "--native",
+    "/models/qwen4/Qwen4-35B-A3B-UD-IQ4_XS-trunk40.gguf",
+    "--ple-gguf",
+    "/models/qwen4/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+    "--kv",
+    "int8",
+    "--max-context",
+    "16384",
+    "--vram-elastic"
+  ],
   "cwd": "/opt/strata",
   "tokenizer": "/models/qwen4/pack-trunk40/tokenizer",
   "engine_ready_s": 900,
@@ -106,14 +115,14 @@ With pictures, the engine's `args` get `--vision` and the configuration a
   }
 ```
 
-| key | default | |
-|---|---|---|
-| `exe` | | Strata's `strata-vision`, built from the same source as the engine |
-| `mmproj` | | the model's vision encoder; Qwen4's is `mmproj-F16.gguf` of [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) |
-| `gpu` | off | read on the card; off, on the processor |
-| `max_tokens` | 1024 on the card, 300 on the processor | the most rows a picture becomes; a larger one is scaled down |
-| `env` | none | the reader's own environment, such as where its CUDA libraries are |
-| `ready_s` | 300 | how long its start may take |
+| key          | default                                |                                                                                                                                             |
+| ------------ | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `exe`        |                                        | Strata's `strata-vision`, built from the same source as the engine                                                                          |
+| `mmproj`     |                                        | the model's vision encoder; Qwen4's is `mmproj-F16.gguf` of [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) |
+| `gpu`        | off                                    | read on the card; off, on the processor                                                                                                     |
+| `max_tokens` | 1024 on the card, 300 on the processor | the most rows a picture becomes; a larger one is scaled down                                                                                |
+| `env`        | none                                   | the reader's own environment, such as where its CUDA libraries are                                                                          |
+| `ready_s`    | 300                                    | how long its start may take                                                                                                                 |
 
 Paths of the configuration are taken from `cwd` when they are not whole: the
 reader runs in a folder of its own, so it is given them whole. The engine reads
@@ -121,17 +130,17 @@ no space in the path of a picture's rows: where the temporary folder has one (a
 Windows user called "John Smith"), the rows go through a folder made in `cwd`,
 so the engine's `cwd` should be one the server may write to.
 
-| option | environment | default | |
-|---|---|---|---|
-| `--config` | `STRATA_HTTP_CONFIG` | | the run configuration |
-| `--bind` | `STRATA_HTTP_BIND` | `127.0.0.1:8090` | any address but loopback needs a key or `--access` |
-| | `STRATA_HTTP_API_KEY` | none | asked for as `Authorization: Bearer …`; an admin |
-| `--access` | `STRATA_HTTP_ACCESS` | none | who may use it: see [In a company network](#in-a-company-network) |
-| `--allow` | `STRATA_HTTP_ALLOW` | all | the only addresses requests are taken from, comma-separated; loopback always |
-| `--queue` | `STRATA_HTTP_QUEUE` | 16 | requests that may wait |
-| `--queue-wait` | `STRATA_HTTP_QUEUE_WAIT` | 120 | seconds one may wait |
-| `--unloaded` | `STRATA_HTTP_UNLOADED` | off | start without the model |
-| `--until-stdin-closes` | | off | stop when standard input closes, for a program that starts this one |
+| option                 | environment              | default          |                                                                              |
+| ---------------------- | ------------------------ | ---------------- | ---------------------------------------------------------------------------- |
+| `--config`             | `STRATA_HTTP_CONFIG`     |                  | the run configuration                                                        |
+| `--bind`               | `STRATA_HTTP_BIND`       | `127.0.0.1:8090` | any address but loopback needs a key or `--access`                           |
+|                        | `STRATA_HTTP_API_KEY`    | none             | asked for as `Authorization: Bearer …`; an admin                             |
+| `--access`             | `STRATA_HTTP_ACCESS`     | none             | who may use it: see [In a company network](#in-a-company-network)            |
+| `--allow`              | `STRATA_HTTP_ALLOW`      | all              | the only addresses requests are taken from, comma-separated; loopback always |
+| `--queue`              | `STRATA_HTTP_QUEUE`      | 16               | requests that may wait                                                       |
+| `--queue-wait`         | `STRATA_HTTP_QUEUE_WAIT` | 120              | seconds one may wait                                                         |
+| `--unloaded`           | `STRATA_HTTP_UNLOADED`   | off              | start without the model                                                      |
+| `--until-stdin-closes` |                          | off              | stop when standard input closes, for a program that starts this one          |
 
 Measured on that machine, with the drafter (`--mtp`) and a context of 16384
 (2026-12-20, one run): load 64 to 71 s, 15.1 GB of the card in use; 2.5 or 3.5

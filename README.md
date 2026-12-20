@@ -28,6 +28,10 @@ programs; here is what differs.
 * **What a request leaves out** (`top_p`, `top_k`, `min_p`) is the engine's own
   default; `temperature` is 1.
 
+`/v1/status` names the computer too (`machine`: a salted hash of its id, its
+host name and its addresses), so that an app tells "this computer" from another
+one; basalt-http's README says how the hash is made and gives a test vector.
+
 ## What it runs
 
 One chat format is written here, Qwen4's; a pack with another chat template is

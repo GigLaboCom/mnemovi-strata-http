@@ -22,7 +22,7 @@ doc = false
 [dependencies]
 anyhow = "1"
 # The server itself: the engines speak the same line protocol.
-basalt-http = { git = "https://github.com/GigLaboCom/mnemovi-basalt-http", rev = "5dd2c837c108eaa8cd1fdd46c2b54f271a546ac0" }
+basalt-http = { git = "https://github.com/GigLaboCom/mnemovi-basalt-http", rev = "5526912b13792296e393126fc5f5d17bae1193a2" }
 clap = { version = "4", features = ["derive", "env"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 tracing = "0.1"

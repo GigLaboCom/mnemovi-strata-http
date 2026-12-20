@@ -40,6 +40,9 @@ struct Arguments {
     /// Start without the model. `POST /v1/load` loads it, or the first request.
     #[arg(long, env = "STRATA_HTTP_UNLOADED")]
     unloaded: bool,
+    /// Stop when standard input closes, for a program that starts this one.
+    #[arg(long)]
+    until_stdin_closes: bool,
 }
 
 #[tokio::main]
@@ -55,6 +58,7 @@ async fn main() -> Result<()> {
         queue: arguments.queue.into(),
         queue_wait: Duration::from_secs(arguments.queue_wait),
         unloaded: arguments.unloaded,
+        until_stdin_closes: arguments.until_stdin_closes,
     };
     serve("strata-http", config, model, options).await
 }

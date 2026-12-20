@@ -127,8 +127,8 @@ dependencies = [
 
 [[package]]
 name = "basalt-http"
-version = "0.1.0"
-source = "git+https://github.com/GigLaboCom/mnemovi-basalt-http?rev=d6710f052c371381a78f500dedcb1af5717d315c#d6710f052c371381a78f500dedcb1af5717d315c"
+version = "0.1.1"
+source = "git+https://github.com/GigLaboCom/mnemovi-basalt-http?rev=ff44cae2b7195a185da06c3a606b4db48640e154#ff44cae2b7195a185da06c3a606b4db48640e154"
 dependencies = [
  "anyhow",
  "axum",
@@ -907,7 +907,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "strata-http"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "basalt-http",

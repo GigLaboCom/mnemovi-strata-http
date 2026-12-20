@@ -58,6 +58,11 @@ tar -xzf strata-http-linux-x64.tar.gz
 shows that the file was built here, from which commit. The Windows programs are
 not signed, so SmartScreen asks before the first start.
 
+`release.json` names the release's files with their sizes and sums, for a
+program that installs them. It is signed as
+[mnemovi-basalt-http](https://github.com/GigLaboCom/mnemovi-basalt-http#get-it)'s
+is. MnemoVi does not install this server yet.
+
 ## Run
 
 ```sh
@@ -88,6 +93,7 @@ strata-http --config strata.run.json     # http://127.0.0.1:8090/v1
 | `--queue` | `STRATA_HTTP_QUEUE` | 16 | requests that may wait |
 | `--queue-wait` | `STRATA_HTTP_QUEUE_WAIT` | 120 | seconds one may wait |
 | `--unloaded` | `STRATA_HTTP_UNLOADED` | off | start without the model |
+| `--until-stdin-closes` | | off | stop when standard input closes, for a program that starts this one |
 
 Measured on that machine, with the drafter (`--mtp`) and a context of 16384
 (2026-12-20, one run): load 64 to 71 s, 15.1 GB of the card in use; 2.5 or 3.5
@@ -111,8 +117,8 @@ cargo fmt --check
 ```
 
 A tag `vX.Y.Z` that is the version in `Cargo.toml` builds the release
-(`.github/workflows/release.yml`) and leaves it as a draft, which a person
-publishes.
+(`.github/workflows/release.yml`) and leaves it as a draft, whose `release.json`
+a person signs before publishing it.
 
 ## Licence
 

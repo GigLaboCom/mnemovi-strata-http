@@ -112,7 +112,10 @@ With pictures, the engine's `args` get `--vision` and the configuration a
 | `ready_s` | 300 | how long its start may take |
 
 Paths of the configuration are taken from `cwd` when they are not whole: the
-reader runs in a folder of its own, so it is given them whole.
+reader runs in a folder of its own, so it is given them whole. The engine reads
+no space in the path of a picture's rows: where the temporary folder has one (a
+Windows user called "John Smith"), the rows go through a folder made in `cwd`,
+so the engine's `cwd` should be one the server may write to.
 
 | option | environment | default | |
 |---|---|---|---|

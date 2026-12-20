@@ -1,2 +1,96 @@
 # mnemovi-strata-http
-OpenAI-compatible HTTP server for the Strata inference engine: one Rust binary, no Python. Unofficial.
+
+`strata-http`, an OpenAI-compatible HTTP server over [Strata](https://github.com/Niko1221/Strata)'s
+engine: one Rust binary that starts `strata --serve` and speaks its line
+protocol. No Python at run time. It is being built as the local companion of
+MnemoVi, and serves any client that speaks OpenAI's API. A proof of concept, and
+not a project of Strata's authors.
+
+```text
+client ──HTTP──▶ strata-http ──stdin/stdout──▶ strata --serve ──▶ GPU
+```
+
+The server itself is [mnemovi-basalt-http](https://github.com/GigLaboCom/mnemovi-basalt-http),
+used here as a library: the two engines speak the same protocol. Its README says
+what is answered, what is refused and how the card is shared with other
+programs; here is what differs.
+
+* **Strata takes every prompt as token ids**, so the model's `tokenizer/` folder
+  is named in the configuration.
+* **Text only.** Strata reads a picture from an encoder that runs beside it,
+  which is not started here. A request with a picture is refused.
+* **No JSON schema.** The engine has no grammar, so `response_format` other than
+  `text` is refused.
+* **What a request leaves out** (`top_p`, `top_k`, `min_p`) is the engine's own
+  default; `temperature` is 1.
+
+## What it runs
+
+One chat format is written here, Qwen4's; a pack with another chat template is
+refused at the start. That has been run on one machine: Qwen4-35B-A3B (Unsloth's
+UD-IQ4_XS) on an RTX 5070 Ti 16 GB, with the engine of
+[alesha-pro/Strata](https://github.com/alesha-pro/Strata) at `3c7556d`, since
+Strata itself does not list this model.
+
+The models Strata does list, Qwen3.8-Flash-Next and Qwen3.6-35B-A3B, and with
+them AMD cards, Intel Arc and Macs, need their chat formats written and checked
+first. **They do not work yet.**
+
+## Run
+
+```sh
+cargo build --release
+target/release/strata-http --config strata.run.json     # http://127.0.0.1:8090/v1
+```
+
+```json
+{
+  "exe": "/opt/strata/bin/strata",
+  "args": ["--pack", "/models/qwen4/pack-trunk40",
+           "--native", "/models/qwen4/Qwen4-35B-A3B-UD-IQ4_XS-trunk40.gguf",
+           "--ple-gguf", "/models/qwen4/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+           "--kv", "int8", "--max-context", "16384", "--vram-elastic"],
+  "cwd": "/opt/strata",
+  "tokenizer": "/models/qwen4/pack-trunk40/tokenizer",
+  "engine_ready_s": 900,
+  "model_name": "Qwen4-35B-A3B"
+}
+```
+
+`--vram-elastic` is what `POST /v1/vram` needs (NVIDIA only).
+
+| option | environment | default | |
+|---|---|---|---|
+| `--config` | `STRATA_HTTP_CONFIG` | | the run configuration |
+| `--bind` | `STRATA_HTTP_BIND` | `127.0.0.1:8090` | any address but loopback needs a key |
+| | `STRATA_HTTP_API_KEY` | none | asked for as `Authorization: Bearer …` |
+| `--queue` | `STRATA_HTTP_QUEUE` | 16 | requests that may wait |
+| `--queue-wait` | `STRATA_HTTP_QUEUE_WAIT` | 120 | seconds one may wait |
+| `--unloaded` | `STRATA_HTTP_UNLOADED` | off | start without the model |
+
+Measured on that machine, with the drafter (`--mtp`) and a context of 16384
+(2026-12-20, one run): load 64 to 71 s, 15.1 GB of the card in use; 2.5 or 3.5
+GB lent in 0.01 s, all of it back in 0.2 s; unload 3.6 s; 256 tokens in 1.3 to
+1.7 s.
+
+## How it is made
+
+`src/main.rs` is the options, `src/pack.rs` the tokenizer's folder; the rest is
+the library, pinned by its commit in `Cargo.toml`. `tests/http.rs` runs the
+program over HTTP with a fake engine: no GPU, no model.
+`tests/fixtures/qwen4.json` holds dialogues and the ids Strata's own reference
+tokenizer makes of them (`scripts/fixtures.py`).
+
+```sh
+cargo test
+STRATA_HTTP_TEST_TOKENIZER=/models/qwen4/pack-trunk40/tokenizer cargo test -- --ignored   # no GPU either
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE); as are Strata and Basalt, whose notices are in
+[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) beside llama.cpp's and Qwen's. The
+engine and the model are not included: get Strata from its own releases, and
+mind the model's own licence.

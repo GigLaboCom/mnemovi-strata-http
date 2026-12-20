@@ -36,11 +36,32 @@ The models Strata does list, Qwen3.8-Flash-Next and Qwen3.6-35B-A3B, and with
 them AMD cards, Intel Arc and Macs, need their chat formats written and checked
 first. **They do not work yet.**
 
+## Get it
+
+| | |
+|---|---|
+| Linux, x86-64 | [strata-http-linux-x64.tar.gz](https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-linux-x64.tar.gz) |
+| Windows, x86-64 | [strata-http-windows-x64.zip](https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-windows-x64.zip) |
+
+One program, nothing to install beside it. The engine is built from
+[its source](https://github.com/alesha-pro/Strata), and the model comes apart
+from both.
+
+```sh
+curl -LO https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-linux-x64.tar.gz
+curl -LO https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf strata-http-linux-x64.tar.gz
+```
+
+`gh attestation verify strata-http-linux-x64.tar.gz --repo GigLaboCom/mnemovi-strata-http`
+shows that the file was built here, from which commit. The Windows programs are
+not signed, so SmartScreen asks before the first start.
+
 ## Run
 
 ```sh
-cargo build --release
-target/release/strata-http --config strata.run.json     # http://127.0.0.1:8090/v1
+strata-http --config strata.run.json     # http://127.0.0.1:8090/v1
 ```
 
 ```json
@@ -82,11 +103,16 @@ program over HTTP with a fake engine: no GPU, no model.
 tokenizer makes of them (`scripts/fixtures.py`).
 
 ```sh
+cargo build --release   # target/release/strata-http
 cargo test
 STRATA_HTTP_TEST_TOKENIZER=/models/qwen4/pack-trunk40/tokenizer cargo test -- --ignored   # no GPU either
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
+
+A tag `vX.Y.Z` that is the version in `Cargo.toml` builds the release
+(`.github/workflows/release.yml`) and leaves it as a draft, which a person
+publishes.
 
 ## Licence
 

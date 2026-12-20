@@ -17,8 +17,12 @@ programs; here is what differs.
 
 * **Strata takes every prompt as token ids**, so the model's `tokenizer/` folder
   is named in the configuration.
-* **Text only.** Strata reads a picture from an encoder that runs beside it,
-  which is not started here. A request with a picture is refused.
+* **Pictures are read beside the engine**, by Strata's `strata-vision` with the
+  model's vision encoder (an `mmproj` GGUF), when the configuration names it as
+  `reader` and the engine is started with `--vision`. The reader starts before
+  the engine, reads a request's pictures between two answers, never while the
+  card is busy with one, and ends with the engine. Without a reader a request
+  with a picture is refused.
 * **No JSON schema.** The engine has no grammar, so `response_format` other than
   `text` is refused.
 * **What a request leaves out** (`top_p`, `top_k`, `min_p`) is the engine's own
@@ -84,6 +88,31 @@ strata-http --config strata.run.json     # http://127.0.0.1:8090/v1
 ```
 
 `--vram-elastic` is what `POST /v1/vram` needs (NVIDIA only).
+
+With pictures, the engine's `args` get `--vision` and the configuration a
+`reader`:
+
+```json
+  "reader": {
+    "exe": "/opt/strata/bin/strata-vision",
+    "mmproj": "/models/qwen4/mmproj-F16.gguf",
+    "gpu": true,
+    "max_tokens": 1024,
+    "ready_s": 300
+  }
+```
+
+| key | default | |
+|---|---|---|
+| `exe` | | Strata's `strata-vision`, built from the same source as the engine |
+| `mmproj` | | the model's vision encoder; Qwen4's is `mmproj-F16.gguf` of [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) |
+| `gpu` | off | read on the card; off, on the processor |
+| `max_tokens` | 1024 on the card, 300 on the processor | the most rows a picture becomes; a larger one is scaled down |
+| `env` | none | the reader's own environment, such as where its CUDA libraries are |
+| `ready_s` | 300 | how long its start may take |
+
+Paths of the configuration are taken from `cwd` when they are not whole: the
+reader runs in a folder of its own, so it is given them whole.
 
 | option | environment | default | |
 |---|---|---|---|

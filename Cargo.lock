@@ -128,7 +128,7 @@ dependencies = [
 [[package]]
 name = "basalt-http"
 version = "0.1.1"
-source = "git+https://github.com/GigLaboCom/mnemovi-basalt-http?rev=ff44cae2b7195a185da06c3a606b4db48640e154#ff44cae2b7195a185da06c3a606b4db48640e154"
+source = "git+https://github.com/GigLaboCom/mnemovi-basalt-http?rev=118b81b721d4c872435b54ae331d2ba8db74cc79#118b81b721d4c872435b54ae331d2ba8db74cc79"
 dependencies = [
  "anyhow",
  "axum",
@@ -911,10 +911,12 @@ version = "0.1.1"
 dependencies = [
  "anyhow",
  "basalt-http",
+ "base64 0.22.1",
  "clap",
  "reqwest",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

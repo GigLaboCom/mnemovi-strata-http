@@ -1,12 +1,13 @@
-//! What is Strata's own, over HTTP with a fake engine: the pack's files, and
-//! every prompt sent as ids. The server itself is tested where it lives, in
-//! mnemovi-basalt-http.
+//! What is Strata's own, over HTTP with a fake engine: the pack's files,
+//! every prompt sent as ids, and pictures read by a program beside the
+//! engine. The server itself is tested where it lives, in mnemovi-basalt-http.
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
+use base64::prelude::{Engine as _, BASE64_STANDARD};
 use reqwest::{Client, StatusCode};
 use serde_json::{json, Value};
 
@@ -24,8 +25,13 @@ struct Server {
 
 impl Server {
     async fn ready(name: &str, tokenizer: Option<&Path>) -> Server {
+        Server::start(name, tokenizer, false).await
+    }
+
+    /// With `reader`, the fake as `strata-vision` beside the fake engine.
+    async fn start(name: &str, tokenizer: Option<&Path>, reader: bool) -> Server {
         let dir = scratch(name);
-        let mut child = command(&dir, tokenizer).spawn().unwrap();
+        let mut child = command(&dir, tokenizer, reader).spawn().unwrap();
         let mut log = BufReader::new(child.stderr.take().unwrap());
         let base = loop {
             let mut line = String::new();
@@ -53,7 +59,11 @@ impl Server {
     }
 
     fn sent(&self) -> Vec<String> {
-        std::fs::read_to_string(self.dir.join("engine.log")).unwrap().lines().map(str::to_owned).collect()
+        self.log("engine.log")
+    }
+
+    fn log(&self, name: &str) -> Vec<String> {
+        std::fs::read_to_string(self.dir.join(name)).unwrap().lines().map(str::to_owned).collect()
     }
 }
 
@@ -74,7 +84,8 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 /// A pack's tokenizer folder: a token for every byte, `<|im_start|>` (256),
-/// `<|im_end|>` (257), `<think>` (258) and `</think>` (259).
+/// `<|im_end|>` (257), `<think>` (258), `</think>` (259), then the markers of a
+/// picture from `<|vision_start|>` (260) on.
 fn pack(dir: &Path, template: &str) {
     let mut vocab = serde_json::Map::new();
     let mut shifted = 255;
@@ -88,9 +99,16 @@ fn pack(dir: &Path, template: &str) {
         vocab.insert(char::from_u32(code).unwrap().to_string(), json!(byte));
     }
     let mut types = vec![1; 256];
-    for (id, (token, kind)) in
-        [("<|im_start|>", 3), ("<|im_end|>", 3), ("<think>", 4), ("</think>", 4)].into_iter().enumerate()
-    {
+    let markers = [
+        ("<|im_start|>", 3),
+        ("<|im_end|>", 3),
+        ("<think>", 4),
+        ("</think>", 4),
+        ("<|vision_start|>", 3),
+        ("<|image_pad|>", 3),
+        ("<|vision_end|>", 3),
+    ];
+    for (id, (token, kind)) in markers.into_iter().enumerate() {
         vocab.insert(token.to_owned(), json!(256 + id));
         types.push(kind);
     }
@@ -103,9 +121,9 @@ fn pack(dir: &Path, template: &str) {
     write("chat_template.jinja", template.to_owned());
 }
 
-fn command(dir: &Path, tokenizer: Option<&Path>) -> Command {
+fn command(dir: &Path, tokenizer: Option<&Path>, reader: bool) -> Command {
     let config = dir.join("run.json");
-    let run = json!({
+    let mut run = json!({
         "exe": env!("CARGO_BIN_EXE_strata-http-fake"),
         "args": ["--pack", "pack"],
         "cwd": dir,
@@ -113,6 +131,15 @@ fn command(dir: &Path, tokenizer: Option<&Path>) -> Command {
         "tokenizer": tokenizer.unwrap_or(Path::new("tokenizer")),
         "model_name": "tiny",
     });
+    if reader {
+        std::fs::write(dir.join("mmproj.gguf"), "").unwrap();
+        run["args"] = json!(["--pack", "pack", "--vision"]);
+        run["reader"] = json!({
+            "exe": env!("CARGO_BIN_EXE_strata-http-fake"),
+            "mmproj": "mmproj.gguf",
+            "env": {"FAKE_LOG": dir.join("reader.log")},
+        });
+    }
     std::fs::write(&config, run.to_string()).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_strata-http"));
     command
@@ -158,11 +185,58 @@ async fn what_strata_cannot_do_is_refused_before_it_is_asked() {
     assert_eq!(server.sent(), [""; 0]);
 }
 
+/// A PNG as far as its first eight bytes say, and `rest` after them.
+fn picture(rest: &str) -> Value {
+    let bytes = [&b"\x89PNG\r\n\x1a\n"[..], rest.as_bytes()].concat();
+    json!({"type": "image_url", "image_url": {"url": format!("data:image/png;base64,{}", BASE64_STANDARD.encode(bytes))}})
+}
+
+#[tokio::test]
+async fn pictures_are_read_by_the_reader_beside_the_engine() {
+    let server = Server::start("pictures", None, true).await;
+    let parts = json!([picture("ab"), {"type": "text", "text": "Что?"}]);
+    let (status, answer) = server.ask(user(parts)).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    // The answer ends with the file of the rows as the engine got it; the
+    // markers are not text, so the line shows the pad once for every row.
+    assert_eq!(answer["choices"][0]["message"]["content"], "Что?2,");
+    let line = server.sent().pop().unwrap();
+    assert!(line.starts_with("GENI ") && line.contains(",260,261,261,262,"), "{line}");
+    // Its own folder, so the names in a line have no space in them.
+    let mmproj = server.dir.join("mmproj.gguf").display().to_string();
+    assert_eq!(
+        server.log("reader.log"),
+        [format!("--mmproj {mmproj} --max-tokens 300"), "ENC picture part".to_owned()]
+    );
+
+    let (status, answer) = server.ask(user(json!([picture("broken")]))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(answer["error"]["message"], "a picture could not be read: cannot read the image picture");
+    let status = server.client.get(format!("{}/v1/status", server.base)).send().await.unwrap();
+    assert_eq!(status.json::<Value>().await.unwrap()["vision"], true);
+}
+
+#[test]
+fn a_reader_needs_an_engine_that_places_pictures() {
+    let dir = scratch("no-vision");
+    let mut command = command(&dir, None, true);
+    let config = dir.join("run.json");
+    let mut run: Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    run["args"] = json!(["--pack", "pack"]);
+    std::fs::write(&config, run.to_string()).unwrap();
+    let mut server = command.spawn().unwrap();
+    let mut words = String::new();
+    server.stderr.take().unwrap().read_to_string(&mut words).unwrap();
+    assert!(!server.wait().unwrap().success());
+    assert!(words.contains("the engine's args need --vision"), "{words}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn another_models_chat_is_refused_at_the_start() {
     let dir = scratch("template");
     pack(&dir.join("tokenizer"), "<|im_start|> <|im_end|> enable_thinking '<think>' '</think>'");
-    let mut server = command(&dir, None).spawn().unwrap();
+    let mut server = command(&dir, None, false).spawn().unwrap();
     let mut words = String::new();
     server.stderr.take().unwrap().read_to_string(&mut words).unwrap();
     assert!(!server.wait().unwrap().success());

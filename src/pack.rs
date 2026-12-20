@@ -5,9 +5,12 @@ use std::path::Path;
 use anyhow::{ensure, Context, Result};
 use basalt_http::{Files, Model, SamplingDefaults};
 
+/// `vision`: a picture reader runs beside the engine, so a prompt may hold
+/// pictures.
+///
 /// # Errors
 /// A file that is missing or does not read, or a chat not written here.
-pub fn read(tokenizer: &Path) -> Result<Model> {
+pub fn read(tokenizer: &Path, vision: bool) -> Result<Model> {
     let file = |name: &str| {
         let path = tokenizer.join(name);
         std::fs::read(&path).with_context(|| path.display().to_string())
@@ -25,8 +28,8 @@ pub fn read(tokenizer: &Path) -> Result<Model> {
         summary: file("tokenizer.json")?,
     };
     // A pack says nothing of sampling: what a request leaves out is the
-    // engine's own default. Pictures it takes only from an encoder beside it.
-    Model::new(&files, SamplingDefaults::default(), false, false)
+    // engine's own default.
+    Model::new(&files, SamplingDefaults::default(), false, vision)
 }
 
 /// Qwen4's template, known by what no other model's says. A dialogue written

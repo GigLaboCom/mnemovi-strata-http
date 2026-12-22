@@ -2,13 +2,16 @@
 //! every prompt sent as ids, and pictures read by a program beside the
 //! engine. The server itself is tested where it lives, in mnemovi-basalt-http.
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use base64::prelude::{Engine as _, BASE64_STANDARD};
 use reqwest::{Client, StatusCode};
+use ring::rand::SystemRandom;
+use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::{json, Value};
 
 /// Long enough for any machine: it ends a test that hangs, and times nothing.
@@ -147,6 +150,7 @@ fn command(dir: &Path, tokenizer: Option<&Path>, reader: bool) -> Command {
         .arg(config)
         .env_remove("STRATA_HTTP_API_KEY")
         .env("STRATA_HTTP_BIND", "127.0.0.1:0")
+        .env("STRATA_HTTP_UPDATE", "off")
         .env("RUST_LOG", "info")
         .env("NO_COLOR", "1")
         .stderr(Stdio::piped());
@@ -213,7 +217,8 @@ async fn pictures_are_read_by_the_reader_beside_the_engine() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(answer["error"]["message"], "a picture could not be read: cannot read the image picture");
     let status = server.client.get(format!("{}/v1/status", server.base)).send().await.unwrap();
-    assert_eq!(status.json::<Value>().await.unwrap()["vision"], true);
+    let status: Value = status.json().await.unwrap();
+    assert_eq!((&status["vision"], &status["version"]), (&json!(true), &json!(env!("CARGO_PKG_VERSION"))));
 }
 
 #[test]
@@ -242,6 +247,51 @@ fn another_models_chat_is_refused_at_the_start() {
     assert!(!server.wait().unwrap().success());
     assert!(words.contains("is not Qwen4's"), "{words}");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The update is the library's and is tested there; here, that it is this
+/// program's releases that are taken, by this program's names.
+#[test]
+fn a_newer_version_is_one_of_this_programs() {
+    let key = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+    let key = Ed25519KeyPair::from_pkcs8(key.as_ref()).unwrap();
+    let public: String = key.public_key().as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
+    for (name, code, words) in [
+        ("strata-http", 1, format!("strata-http 99.0.0 is out; this is {}", env!("CARGO_PKG_VERSION"))),
+        ("basalt-http", 2, "is of basalt-http".to_owned()),
+    ] {
+        // As it is signed: the names in their order, and no white space.
+        let arch = if cfg!(target_arch = "x86_64") { "x64" } else { "arm64" };
+        let platform = format!("{}-{arch}", std::env::consts::OS);
+        let file =
+            format!(r#"{{"name":"a.zip","path":"a/{name}","platform":"{platform}","sha256":"{:064}","size":1}}"#, 0);
+        let release =
+            format!(r#"{{"files":[{file}],"kind":"mnemovi-companion","name":"{name}","schema":1,"version":"99.0.0"}}"#);
+        let signature = BASE64_STANDARD.encode(key.sign(release.as_bytes()));
+        let signatures = format!(r#","signatures":[{{"alg":"ed25519","kid":"test","sig":"{signature}"}}]}}"#);
+        let release = release.strip_suffix('}').unwrap().to_owned() + &signatures;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let releases = format!("http://{}/releases", listener.local_addr().unwrap());
+        let github = std::thread::spawn(move || {
+            let (mut asked, _) = listener.accept().unwrap();
+            let mut request = BufReader::new(asked.try_clone().unwrap()).lines().map_while(Result::ok);
+            let first = request.next().unwrap();
+            request.find(String::is_empty);
+            let length = release.len();
+            write!(asked, "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{release}").unwrap();
+            first
+        });
+        let settings = json!({
+            "releases": releases, "keys": format!("test {public}"), "every_ms": 0, "quiet_ms": 0, "stands": false
+        });
+        let mut command = Command::new(env!("CARGO_BIN_EXE_strata-http"));
+        let command = command.args(["update", "--check"]).env("STRATA_HTTP_UPDATE_TEST", settings.to_string());
+        let out = command.output().unwrap();
+        let said = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
+        assert!(out.status.code() == Some(code) && said.contains(&words), "{:?}: {said}", out.status);
+        assert_eq!(github.join().unwrap(), "GET /releases/latest/download/release.json HTTP/1.1");
+    }
 }
 
 /// Dialogues over a real pack's tokenizer, against the ids Strata's own

@@ -3,6 +3,7 @@
 //! ```text
 //! strata-http --config strata.run.json [--bind 127.0.0.1:8090]
 //! strata-http access add anna --file access.json
+//! strata-http update --check
 //! ```
 //!
 //! The server is `basalt-http`'s; here is what Strata does otherwise: its
@@ -14,15 +15,18 @@ mod pack;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::process::ExitCode;
 use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use basalt_http::access::{self, AccessCommand, Net};
-use basalt_http::{serve, Options, RunConfig};
+use basalt_http::{serve, Mode, Options, Program, RunConfig, UpdateCommand};
 use clap::Parser;
 
+const PROGRAM: Program = Program { name: "strata-http", version: env!("CARGO_PKG_VERSION") };
+
 #[derive(Parser)]
-#[command(version, about, subcommand_negates_reqs = true)]
+#[command(about, subcommand_negates_reqs = true)]
 struct Arguments {
     #[command(subcommand)]
     command: Option<Command>,
@@ -56,6 +60,9 @@ struct Arguments {
     /// Stop when standard input closes, for a program that starts this one.
     #[arg(long)]
     until_stdin_closes: bool,
+    /// What to do about a newer version. Nothing with --until-stdin-closes.
+    #[arg(long, env = "STRATA_HTTP_UPDATE", value_enum, default_value_t = Mode::Auto)]
+    update: Mode,
 }
 
 #[derive(clap::Subcommand)]
@@ -63,15 +70,24 @@ enum Command {
     /// Who may use the server: a token for each person, in the file of --access.
     #[command(subcommand)]
     Access(AccessCommand),
+    /// Install a newer version, if there is one.
+    Update(UpdateCommand),
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
-    let arguments = Arguments::parse();
-    if let Some(Command::Access(command)) = arguments.command {
-        return access::command(command, arguments.bind.port(), &mut std::io::stdout());
+fn main() -> ExitCode {
+    basalt_http::run(PROGRAM, start)
+}
+
+async fn start(arguments: Arguments) -> Result<ExitCode> {
+    match arguments.command {
+        Some(Command::Access(command)) => {
+            access::command(command, arguments.bind.port(), &mut std::io::stdout())?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        Some(Command::Update(command)) => return Ok(basalt_http::update(PROGRAM, command).await),
+        None => {}
     }
-    basalt_http::log();
+    basalt_http::begin(PROGRAM).await;
     let config = RunConfig::load(&arguments.config.context("--config is needed")?)?;
     let tokenizer = config.tokenizer.as_deref().context("the configuration names no tokenizer folder")?;
     // The engine places a picture's rows only when started with --vision,
@@ -91,6 +107,7 @@ async fn main() -> Result<()> {
         queue_wait: Duration::from_secs(arguments.queue_wait),
         unloaded: arguments.unloaded,
         until_stdin_closes: arguments.until_stdin_closes,
+        update: arguments.update,
     };
-    serve("strata-http", config, model, options).await
+    serve(PROGRAM, config, model, options).await
 }

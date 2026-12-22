@@ -141,11 +141,37 @@ so the engine's `cwd` should be one the server may write to.
 | `--queue-wait`         | `STRATA_HTTP_QUEUE_WAIT` | 120              | seconds one may wait                                                         |
 | `--unloaded`           | `STRATA_HTTP_UNLOADED`   | off              | start without the model                                                      |
 | `--until-stdin-closes` |                          | off              | stop when standard input closes, for a program that starts this one          |
+| `--update`             | `STRATA_HTTP_UPDATE`     | `auto`           | a newer version: `auto`, `notify` or `off`; see [Updates](#updates)          |
 
 Measured on that machine, with the drafter (`--mtp`) and a context of 16384
 (2026-12-20, one run): load 64 to 71 s, 15.1 GB of the card in use; 2.5 or 3.5
 GB lent in 0.01 s, all of it back in 0.2 s; unload 3.6 s; 256 tokens in 1.3 to
 1.7 s.
+
+## Updates
+
+The server keeps itself up to date, as
+[basalt-http](https://github.com/GigLaboCom/mnemovi-basalt-http#updates) does,
+whose README has the whole of it. A few minutes after its start and then once a
+day it asks GitHub for this repository's newest `release.json`. The request says
+nothing of the server or the computer, but GitHub sees the address it comes from.
+A newer version is taken only if a key built into the program signed it. It is
+installed when nobody has asked for anything for ten minutes, and the server goes
+on with the same arguments and the model as it was. If the new version does not
+get that far, the one before it, kept as `strata-http.previous`, is put back.
+
+`--update notify` only tells of a newer version, in the log and in `/v1/status`;
+`--update off` asks nobody, and neither does a server started with
+`--until-stdin-closes`.
+
+```sh
+strata-http update --check   # exit code 1: there is a newer version
+strata-http update           # install it now; restart a running server yourself
+```
+
+The program replaces its own file, so the user it runs as must be able to write
+the folder it lies in. Where it cannot, as in `/usr/local/bin`, the server only
+tells, as with `notify`.
 
 ## In a company network
 
@@ -180,6 +206,7 @@ After=network-online.target
 [Service]
 User=strata
 # STRATA_HTTP_API_KEY=…, an administrator's own key; mode 0600
+# STRATA_HTTP_UPDATE=notify, where the program is not to replace itself
 EnvironmentFile=/etc/mnemovi/strata-http.env
 ExecStart=/opt/strata-http/strata-http --config /opt/strata-http/strata.run.json --bind 0.0.0.0:8090 --access /etc/mnemovi/access.json --allow 192.168.1.0/24
 Restart=on-failure
@@ -187,6 +214,11 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 ```
+
+For updates the folder `/opt/strata-http` belongs to the service's user, by
+`sudo chown strata: /opt/strata-http`, and a unit with `ProtectSystem=` names it
+in `ReadWritePaths=`. `Restart=on-failure` is what brings the old version back
+after a crash of a new one.
 
 Without HTTPS a token crosses the network in plain text: for HTTPS put Caddy in
 front (`reverse_proxy 127.0.0.1:8090`, with `--bind 127.0.0.1:8090`).

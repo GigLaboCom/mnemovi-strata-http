@@ -35,24 +35,32 @@ one; basalt-http's README says how the hash is made and gives a test vector.
 ## What it runs
 
 One chat format is written here, Qwen4's; a pack with another chat template is
-refused at the start. That has been run on one machine: Qwen4-35B-A3B (Unsloth's
-UD-IQ4_XS) on an RTX 5070 Ti 16 GB, with the engine of
-[alesha-pro/Strata](https://github.com/alesha-pro/Strata) at `3c7556d`, since
-Strata itself does not list this model.
+refused at the start. That has been run on two machines:
 
-The models Strata does list, Qwen3.8-Flash-Next and Qwen3.6-35B-A3B, and with
-them AMD cards, Intel Arc and Macs, need their chat formats written and checked
-first. **They do not work yet.**
+- Qwen4-35B-A3B (Unsloth's UD-IQ4_XS) on an RTX 5070 Ti 16 GB, with the engine of
+  [alesha-pro/Strata](https://github.com/alesha-pro/Strata) at `3c7556d`.
+- Qwen4-35B-A3B Compact on a MacBook with an M3 Pro and 36 GB (macOS 27.3,
+  2026-12-20), with Strata 0.2.36's own Metal engine 0.1.87: text only, 40
+  tokens a second. Loading, unloading, a stream cut short, four requests at once
+  and the end with the program that started it were tried. The server was built
+  on that Mac: the program of a release has not been run with a model there, nor
+  have pictures been read through it.
+
+Strata's other models, such as Qwen3.8-Flash-Next and Qwen3.6-35B-A3B, need
+their chat formats written and checked first. **They do not work yet.** AMD cards
+and Intel Arc have not been tried.
 
 ## Get it
 
-|                 |                                                                                                                                         |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Linux, x86-64   | [strata-http-linux-x64.tar.gz](https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-linux-x64.tar.gz) |
-| Windows, x86-64 | [strata-http-windows-x64.zip](https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-windows-x64.zip)   |
+|                                  |                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux, x86-64                    | [strata-http-linux-x64.tar.gz](https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-linux-x64.tar.gz)     |
+| Windows, x86-64                  | [strata-http-windows-x64.zip](https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-windows-x64.zip)       |
+| macOS 15 or newer, Apple silicon | [strata-http-macos-arm64.tar.gz](https://github.com/GigLaboCom/mnemovi-strata-http/releases/latest/download/strata-http-macos-arm64.tar.gz) |
 
 One program, nothing to install beside it. The engine is built from
-[its source](https://github.com/alesha-pro/Strata), and the model comes apart
+[its source](https://github.com/alesha-pro/Strata), or on a Mac comes with
+[Strata](https://github.com/Niko1221/Strata) itself, and the model comes apart
 from both.
 
 ```sh
@@ -65,6 +73,12 @@ tar -xzf strata-http-linux-x64.tar.gz
 `gh attestation verify strata-http-linux-x64.tar.gz --repo GigLaboCom/mnemovi-strata-http`
 shows that the file was built here, from which commit. The Windows programs are
 not signed, so SmartScreen asks before the first start.
+
+The Mac's program is signed with a Developer ID and notarized by Apple. A browser
+marks what it downloads, and macOS checks a marked program at its first start:
+that start needs the network, because a bare program cannot carry Apple's ticket
+and the Mac asks Apple for it. `curl` leaves no mark. On a Mac the sums are
+checked with `shasum -a 256 --check --ignore-missing SHA256SUMS`.
 
 `release.json` names the release's files with their sizes and sums, for a
 program that installs them. It is signed as
@@ -143,7 +157,7 @@ so the engine's `cwd` should be one the server may write to.
 | `--until-stdin-closes` |                          | off              | stop when standard input closes, for a program that starts this one          |
 | `--update`             | `STRATA_HTTP_UPDATE`     | `auto`           | a newer version: `auto`, `notify` or `off`; see [Updates](#updates)          |
 
-Measured on that machine, with the drafter (`--mtp`) and a context of 16384
+Measured on the RTX 5070 Ti, with the drafter (`--mtp`) and a context of 16384
 (2026-12-20, one run): load 64 to 71 s, 15.1 GB of the card in use; 2.5 or 3.5
 GB lent in 0.01 s, all of it back in 0.2 s; unload 3.6 s; 256 tokens in 1.3 to
 1.7 s.
@@ -241,7 +255,10 @@ cargo fmt --check
 
 A tag `vX.Y.Z` that is the version in `Cargo.toml` builds the release
 (`.github/workflows/release.yml`) and leaves it as a draft, whose `release.json`
-a person signs before publishing it.
+a person signs before publishing it. The Mac's program is signed and notarized on
+the way by `scripts/sign-macos.sh`, with the secrets of the environment
+`releases`, which only tags may use; without them the tag's release is not made.
+The workflow run by hand on a branch leaves that program unsigned.
 
 ## Licence
 

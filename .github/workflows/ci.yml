@@ -1,5 +1,6 @@
-# Every check, on each system a release is built for. It runs on a pull request,
-# on main, and before a release (release.yml calls it).
+# Every check, on a pull request, on main, and before a release (release.yml calls
+# it). The Mac's are where its program is built, the job `macos` of release.yml:
+# GitHub does not always have a Mac, and this is not to be red for that.
 name: ci
 
 on:
@@ -31,12 +32,14 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: shellcheck scripts/*.sh scripts/macos/*.sh
+      - run: scripts/release-selftest.sh
 
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-26]
+        os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:

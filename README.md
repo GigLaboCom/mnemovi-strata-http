@@ -71,8 +71,10 @@ tar -xzf strata-http-linux-x64.tar.gz
 ```
 
 `gh attestation verify strata-http-linux-x64.tar.gz --repo GigLaboCom/mnemovi-strata-http`
-shows that the file was built here, from which commit. The Windows programs are
-not signed, so SmartScreen asks before the first start.
+shows that the file was built here, from which commit. When GitHub had no Mac for
+a release, its notes say so, and give the command that shows what was done here
+with the Mac's program instead. The Windows programs are not signed, so
+SmartScreen asks before the first start.
 
 The Mac's program is signed with a Developer ID and notarized by Apple. A browser
 marks what it downloads, and macOS checks a marked program at its first start:
@@ -258,7 +260,19 @@ A tag `vX.Y.Z` that is the version in `Cargo.toml` builds the release
 a person signs before publishing it. The Mac's program is signed and notarized on
 the way by `scripts/sign-macos.sh`, with the secrets of the environment
 `releases`, which only tags may use; without them the tag's release is not made.
-The workflow run by hand on a branch leaves that program unsigned.
+The workflow run by hand on a branch leaves that program unsigned. The Mac's
+tests run there too, and not on every push.
+
+GitHub does not always have a Mac. The release then waits as a draft, and
+`scripts/release.sh status X.Y.Z` says what is next: run the failed jobs again, or
+build the program on any Mac with Apple silicon and hand it over.
+
+```sh
+git checkout vX.Y.Z
+scripts/macos/build.sh ../built           # its tests, then the program; no secret is needed
+scripts/release.sh hand-over ../built     # to the draft; the workflow signs, notarizes and packs it
+scripts/release.sh check X.Y.Z            # on a Mac: it starts, and Apple knows it
+```
 
 ## Licence
 

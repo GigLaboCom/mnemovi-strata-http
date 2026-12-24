@@ -4,12 +4,12 @@
 # The Mac's program is signed and notarized (scripts/sign-macos.sh): always for a
 # tag, never by hand on a branch.
 #
-# A release is put together of what there is. GitHub does not always have a Mac, and
-# that fails nothing: the draft then has the other systems, and its title says what
-# it lacks. A program built on another Mac can be handed over to it
+# A release is put together of what there is. GitHub does not always have a Mac. It
+# then calls the run failed, which nothing here can change, but the draft is made
+# all the same: it has the other systems, and its title says what it lacks. A program built on another Mac can be handed over to it
 # (scripts/release.sh), which starts this from the tag with `macos`: the program is
-# signed and packed with what the tag's own run built. But a Mac that was there and
-# said no fails the run.
+# signed and packed with what the tag's own run built. After a Mac that was there
+# and said no there is no draft.
 # The variable RELEASE_MACOS=elsewhere of the repository asks for no Mac at all.
 #
 # File names hold no version, so that the newest are always at

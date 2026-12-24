@@ -1,6 +1,6 @@
 #!/bin/sh
-# scripts/release.sh from a draft that waits to a whole one, and what it refuses,
-# with a stand-in for gh that keeps the release in a folder. No network, no Mac.
+# scripts/release.sh from a draft without the Mac's program to a whole one, and what
+# it refuses, with a stand-in for gh that keeps the release in a folder. No network, no Mac.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 work=$(mktemp -d)
@@ -78,9 +78,12 @@ cd "$work/here"
 
 refuses "is not a version" status one
 next "push the tag v1.2.3"
-passes wait v1.2.3
-titled "strata-http 1.2.3 (waits for macos-arm64)"
+echo '{}' > release.json
+echo archive > strata-http-linux-x64.tar.gz
+passes draft v1.2.3 --not-checked release.json strata-http-linux-x64.tar.gz
+titled "strata-http 1.2.3 (without macos-arm64)"
 next "scripts/macos/build.sh"
+says "go out without"
 refuses "nothing was handed over" take 1.2.3 "$sum"
 
 # What is handed over is what was built, of the tag's commit.
@@ -106,15 +109,19 @@ refuses "has no run of its own" take 1.2.3 "$sum"
 echo "#!/bin/sh" > "$STAND/release/assets/$unsigned"
 refuses "not a program for Apple silicon" take 1.2.3 "$(sha256sum "$STAND/release/assets/$unsigned" | cut -d' ' -f1)"
 
-# The whole draft replaces the one that waited, and nothing replaces it.
-echo '{}' > release.json
+# A run without a Mac does not throw away what was handed over.
+passes draft v1.2.3 --not-checked release.json strata-http-linux-x64.tar.gz
+says "stays as it is"
+[ -e "$STAND/release/assets/$unsigned" ] || fail "what was handed over is lost"
+
+# The whole draft replaces the one without the Mac's, and nothing replaces it.
 echo archive > strata-http-macos-arm64.tar.gz
-passes draft v1.2.3 --not-checked --compiled-elsewhere release.json strata-http-macos-arm64.tar.gz
+passes draft v1.2.3 --not-checked --compiled-elsewhere release.json strata-http-linux-x64.tar.gz strata-http-macos-arm64.tar.gz
 titled "strata-http 1.2.3 (no Mac has tried it)"
 jq -r .body "$STAND/release/about" | grep -q "compiled outside GitHub's runners" || fail "the notes do not say where it is from"
 [ ! -e "$STAND/release/assets/$unsigned" ] || fail "the unsigned program is still there"
 next "scripts/release.sh check 1.2.3"
-passes draft v1.2.3 release.json
+passes draft v1.2.3 release.json strata-http-macos-arm64.tar.gz
 says "stays as it is"
 refuses "has its program already" hand-over "$built"
 [ "$(uname -s)" = Darwin ] || refuses "needs a Mac" check 1.2.3
@@ -129,11 +136,14 @@ next "nothing"
 refuses "does not change" hand-over "$built"
 refuses "does not change" draft v1.2.3 release.json
 
-# With a Mac of GitHub's there is no draft that waits.
+# With a Mac of GitHub's it is whole at once.
 rm -r "$STAND/release"
-passes draft v1.2.3 release.json
+passes draft v1.2.3 release.json strata-http-macos-arm64.tar.gz
 titled "strata-http 1.2.3"
+
+# A program may be handed over before there is a draft.
 rm -r "$STAND/release"
-passes hand-over "$built" # nor does it have to be there
-titled "strata-http 1.2.3 (waits for macos-arm64)"
+passes hand-over "$built"
+titled "strata-http 1.2.3 (nothing yet)"
+next "the workflow takes it from here"
 echo "release-selftest: passed"

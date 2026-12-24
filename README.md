@@ -263,9 +263,10 @@ the way by `scripts/sign-macos.sh`, with the secrets of the environment
 The workflow run by hand on a branch leaves that program unsigned. The Mac's
 tests run there too, and not on every push.
 
-GitHub does not always have a Mac. The release then waits as a draft, and
-`scripts/release.sh status X.Y.Z` says what is next: run the failed jobs again, or
-build the program on any Mac with Apple silicon and hand it over.
+GitHub does not always have a Mac, and that fails nothing: the draft then has the
+other systems, and `scripts/release.sh status X.Y.Z` says what is next. The Mac's
+program can be built on any Mac with Apple silicon and handed over, or the release
+goes out without it.
 
 ```sh
 git checkout vX.Y.Z

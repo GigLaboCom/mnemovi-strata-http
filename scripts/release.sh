@@ -1,8 +1,8 @@
 #!/bin/sh
-# A release that GitHub had no Mac for. It waits as a draft, which nobody sees but
-# people who may write to the repository, and the latest release stays the one
-# before. The Mac's program is built on another Mac (scripts/macos/build.sh), a
-# person hands it over, and release.yml signs it and goes on.
+# A release that GitHub had no Mac for. Its draft has the other systems. The Mac's
+# program can be built on another Mac (scripts/macos/build.sh): a person hands it
+# over, and release.yml signs it and makes the draft anew, with all of them. Nobody
+# sees a draft but people who may write to the repository.
 #
 #   scripts/release.sh status <version>     where a release stands, and what is next
 #   scripts/release.sh hand-over <folder>   gives what build.sh left to the draft, and
@@ -11,15 +11,15 @@
 #
 # These are the workflow's:
 #
-#   scripts/release.sh wait <version>            opens the draft that waits
 #   scripts/release.sh take <version> <sha256>   gets here what was handed over, if it
 #                                                has that sum; says which run built the rest
 #   scripts/release.sh draft <version> [--not-checked] [--compiled-elsewhere] <file>...
-#                                                the whole draft instead of the one that waits
+#                                                the draft, instead of one without the Mac's
 #
 # It needs gh, signed in, and jq. GH_REPO names another repository, for a trial.
 set -eu
 name=strata-http
+mac=$name-macos-arm64.tar.gz
 unsigned=unsigned-$name-macos-arm64
 not_checked="(no Mac has tried it)"
 imported=https://github.com/GigLaboCom/mnemovi-strata-http/compiled-elsewhere/v1
@@ -35,7 +35,8 @@ usage() {
   exit 2
 }
 
-# Sets `version` and `tag`, and `state`: none, waits, handed, whole or published.
+# Sets `version` and `tag`, and `state`: none, without (the Mac's program), handed
+# (it is there, not signed yet), whole or published.
 look() {
   version=${1#v} tag=v${1#v}
   echo "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || die "'$1' is not a version"
@@ -43,17 +44,12 @@ look() {
     grep -q 'release not found' "$work/why" || die "$(cat "$work/why")"
     echo null > "$work/release"
   fi
-  state=$(jq -r --arg unsigned "$unsigned" '
+  state=$(jq -r --arg unsigned "$unsigned" --arg mac "$mac" '
     def has($file): any(.assets[]; .name == $file);
     if . == null then "none" elif .isDraft | not then "published"
-    elif has("release.json") then "whole" elif has($unsigned) then "handed" else "waits" end' "$work/release")
+    elif has($mac) then "whole" elif has($unsigned) then "handed" else "without" end' "$work/release")
 }
 closed() { die "$tag is published and does not change: release the next version"; }
-
-waiting() {
-  gh release create "$tag" --draft --verify-tag --title "$name $version (waits for macos-arm64)" \
-    --notes "GitHub had no Mac for this release. \`scripts/release.sh status $version\` says what is next."
-}
 
 status() {
   look "$1"
@@ -65,17 +61,19 @@ status() {
   echo "  last run  ${run:-none}"
   case $state in
     none) next="push the tag $tag, or wait for its run to end" ;;
-    waits) next="on a Mac with Apple silicon, at $tag: scripts/macos/build.sh <new folder>
+    without) next="on a Mac with Apple silicon, at $tag: scripts/macos/build.sh <new folder>
             then: scripts/release.sh hand-over <that folder>
-            or, when GitHub has Macs again: gh run rerun <the run of the tag> --failed" ;;
+            or, when GitHub has a Mac: run the job macos of the tag's run again
+            or go out without the Mac's: sign release.json and publish. A published release does
+            not change: people with a Mac then find nothing until the next version" ;;
     handed) next="the workflow takes it from here. If no run is on: hand it over again" ;;
     published) next="nothing" ;;
     whole)
       # Not by --output: a gh from a snap has a /tmp of its own.
-      gh release download "$tag" --pattern release.json --output - > "$work/release.json"
+      gh release download "$tag" --pattern release.json --output - > "$work/signed"
       if jq -e --arg no "$not_checked" '.name | contains($no)' "$work/release" > /dev/null; then
         next="on a Mac with Apple silicon: scripts/release.sh check $version"
-      elif jq -e 'has("signatures")' "$work/release.json" > /dev/null; then
+      elif jq -e 'has("signatures")' "$work/signed" > /dev/null; then
         next="publish it"
       else
         next="sign release.json, on the machine that keeps the key"
@@ -96,7 +94,7 @@ hand_over() {
   case $state in
     published) closed ;;
     whole) die "the draft $tag has its program already. To begin again, delete the draft first" ;;
-    none) waiting ;;
+    none) gh release create "$tag" --draft --verify-tag --title "$name $version (nothing yet)" --notes "" ;;
   esac
   gh release upload "$tag" "$1/$unsigned" --clobber
   gh workflow run release.yml --ref "$tag" --field "macos=$sha256"
@@ -107,8 +105,8 @@ check() {
   [ "$(uname -sm)" = "Darwin arm64" ] || die "this needs a Mac with Apple silicon"
   look "$1"
   [ "$state" = whole ] || die "$tag is not a whole draft: scripts/release.sh status $version"
-  gh release download "$tag" --pattern "$name-macos-arm64.tar.gz" --pattern SHA256SUMS --dir "$work"
-  (cd "$work" && shasum -a 256 --check --ignore-missing SHA256SUMS && tar -xzf "$name-macos-arm64.tar.gz")
+  gh release download "$tag" --pattern "$mac" --pattern SHA256SUMS --dir "$work"
+  (cd "$work" && shasum -a 256 --check --ignore-missing SHA256SUMS && tar -xzf "$mac")
   "$root/scripts/macos/verify.sh" "$work/$name-macos-arm64/$name"
   gh release edit "$tag" --title "$name $version"
 }
@@ -132,20 +130,26 @@ draft() {
   while :; do
     case ${1:-} in
       --not-checked) title="$title $not_checked" ;;
-      --compiled-elsewhere) notes="The Mac's program was compiled outside GitHub's runners, then signed and packed by this repository's workflow: \`gh attestation verify $name-macos-arm64.tar.gz --repo $GH_REPO --predicate-type $imported\`" ;;
+      --compiled-elsewhere) notes="The Mac's program was compiled outside GitHub's runners, then signed and packed by this repository's workflow: \`gh attestation verify $mac --repo $GH_REPO --predicate-type $imported\`" ;;
       *) break ;;
     esac
     shift
   done
   [ $# -gt 0 ] || usage
+  brings=no
+  for file in "$@"; do [ "${file##*/}" != "$mac" ] || brings=yes; done
+  [ $brings = yes ] || title="$name $version (without macos-arm64)"
   case $state in
     published) closed ;;
-    whole)
-      echo "The draft $tag is whole already and stays as it is. To replace it, delete it and run this again."
-      return
-      ;;
     none) ;;
-    *) gh release delete "$tag" --yes ;; # it only waited; the tag stays
+    *)
+      # Only the Mac's program makes a draft better. What was handed over is not lost to a run without it.
+      if [ "$state" = whole ] || [ $brings = no ]; then
+        echo "The draft $tag stays as it is. To replace it, delete it and run this again."
+        return
+      fi
+      gh release delete "$tag" --yes # the tag stays
+      ;;
   esac
   gh release create "$tag" "$@" --draft --verify-tag --title "$title" --notes "$notes" --generate-notes
 }
@@ -161,10 +165,6 @@ shift
 case $command in
   status | check) "$command" "$1" ;;
   hand-over) hand_over "${1%/}" ;;
-  wait)
-    look "$1"
-    [ "$state" != none ] || waiting
-    ;;
   take) [ $# -eq 2 ] || usage; take "$@" ;;
   draft) draft "$@" ;;
   *) usage ;;

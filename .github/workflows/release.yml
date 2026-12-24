@@ -4,10 +4,12 @@
 # The Mac's program is signed and notarized (scripts/sign-macos.sh): always for a
 # tag, never by hand on a branch.
 #
-# GitHub does not always have a Mac. Without its Mac's program a release waits as a
-# draft. Then either the failed jobs are run again, or a program built on another
-# Mac is handed over (scripts/release.sh), which starts this from the tag with
-# `macos`: that program is signed and packed with what the tag's own run built.
+# A release is put together of what there is. GitHub does not always have a Mac, and
+# that fails nothing: the draft then has the other systems, and its title says what
+# it lacks. A program built on another Mac can be handed over to it
+# (scripts/release.sh), which starts this from the tag with `macos`: the program is
+# signed and packed with what the tag's own run built. But a Mac that was there and
+# said no fails the run.
 # The variable RELEASE_MACOS=elsewhere of the repository asks for no Mac at all.
 #
 # File names hold no version, so that the newest are always at
@@ -127,12 +129,20 @@ jobs:
           if-no-files-found: error
 
   # The Mac's tests and program. Its artifact has a name that `pack` does not take.
+  # Whether it was built is asked of `outputs`: after `continue-on-error` the result
+  # of a job that failed is `success`.
   macos:
     needs: version
     if: ${{ !inputs.macos && vars.RELEASE_MACOS != 'elsewhere' }}
     runs-on: macos-26
     timeout-minutes: 30
+    continue-on-error: true
+    outputs:
+      began: ${{ steps.began.outputs.began }}
+      built: ${{ steps.built.outputs.built }}
     steps:
+      - id: began
+        run: echo began=yes >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -142,28 +152,8 @@ jobs:
           name: unsigned-strata-http-macos-arm64
           path: built/unsigned-strata-http-macos-arm64
           if-no-files-found: error
-
-  # Without the Mac's program: the draft that waits for it.
-  wait:
-    needs: [ci, build, macos]
-    if: >-
-      !cancelled() && github.ref_type == 'tag' && !inputs.macos && needs.macos.result != 'success' &&
-      needs.ci.result == 'success' && needs.build.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write # the draft
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: |
-          scripts/release.sh wait "$GITHUB_REF_NAME"
-          scripts/release.sh status "$GITHUB_REF_NAME" | tee "$RUNNER_TEMP/status"
-          echo "::warning::The release waits for the Mac's program, as a draft."
-          { echo '```'; cat "$RUNNER_TEMP/status"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - id: built
+        run: echo built=yes >> "$GITHUB_OUTPUT"
 
   # The Mac's program that a person handed over, in the place of the job `macos`.
   take:
@@ -201,7 +191,7 @@ jobs:
     needs: [ci, build, macos, take]
     if: >-
       !cancelled() && (needs.take.result == 'success' ||
-      needs.ci.result == 'success' && needs.build.result == 'success' && needs.macos.result == 'success')
+      needs.ci.result == 'success' && needs.build.result == 'success' && needs.macos.outputs.built == 'yes')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: ${{ github.ref_type == 'tag' && 'releases' || '' }} # empty is none
@@ -249,8 +239,10 @@ jobs:
     if: ${{ !cancelled() && needs.sign.result == 'success' && !inputs.macos && vars.RELEASE_MACOS != 'elsewhere' }}
     runs-on: macos-15
     timeout-minutes: 15
+    continue-on-error: true
     outputs:
       began: ${{ steps.began.outputs.began }}
+      passed: ${{ steps.passed.outputs.passed }}
     steps:
       - id: began
         run: echo began=yes >> "$GITHUB_OUTPUT"
@@ -266,19 +258,26 @@ jobs:
       - name: Signed for people's Macs, and notarized
         if: github.ref_type == 'tag'
         run: scripts/macos/verify.sh strata-http-macos-arm64/strata-http
+      - id: passed
+        run: echo passed=yes >> "$GITHUB_OUTPUT"
 
-  # Also when no Mac could be asked, but not when one said no.
+  # Every system there is a program for: the Mac's too, or without it.
   pack:
-    needs: [take, sign, verify]
+    needs: [ci, build, macos, take, sign, verify]
     if: >-
-      !cancelled() && needs.sign.result == 'success' &&
-      (needs.verify.result == 'success' || needs.verify.outputs.began != 'yes')
+      !cancelled() && (needs.sign.result == 'success' || needs.sign.result == 'skipped') &&
+      (needs.take.result == 'success' || needs.ci.result == 'success' && needs.build.result == 'success')
     permissions:
       contents: read
       actions: read # what the tag's own run built
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - name: A Mac said no, which is not the same as no Mac
+        if: >-
+          needs.macos.outputs.began == 'yes' && needs.macos.outputs.built != 'yes' ||
+          needs.verify.outputs.began == 'yes' && needs.verify.outputs.passed != 'yes'
+        run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -291,8 +290,16 @@ jobs:
           run-id: ${{ needs.take.outputs.run }}
           github-token: ${{ github.token }}
           merge-multiple: true
-      - name: Every system is here
-        run: ls -l "$NAME-linux-x64.tar" "$NAME-windows-x64.tar" "$NAME-macos-arm64.tar" THIRD_PARTY_RUST.html
+      - name: Every system is here, or only the Mac's is not
+        env:
+          MACOS: ${{ needs.sign.result == 'success' && 'yes' }}
+        run: |
+          ls -l "$NAME-linux-x64.tar" "$NAME-windows-x64.tar" THIRD_PARTY_RUST.html
+          if [ "$MACOS" = yes ]; then
+            ls -l "$NAME-macos-arm64.tar"
+          else
+            echo "::warning::There was no Mac: this release has no program for it yet."
+          fi
       - name: Archives, their sums and release.json
         run: |
           mkdir release
@@ -357,11 +364,11 @@ jobs:
       - name: The draft, for a person to publish
         env:
           GH_TOKEN: ${{ github.token }}
-          CHECKED: ${{ needs.verify.result == 'success' }}
+          CHECKED: ${{ needs.verify.outputs.passed }}
           ELSEWHERE: ${{ inputs.macos && 'yes' }}
         run: |
           set --
-          [ "$CHECKED" = true ] || set -- "$@" --not-checked
+          [ "$CHECKED" = yes ] || set -- "$@" --not-checked
           [ "$ELSEWHERE" != yes ] || { set -- "$@" --compiled-elsewhere; mv elsewhere/* release/; }
           scripts/release.sh draft "$GITHUB_REF_NAME" "$@" release/*
           scripts/release.sh status "$GITHUB_REF_NAME" | tee "$RUNNER_TEMP/status"
